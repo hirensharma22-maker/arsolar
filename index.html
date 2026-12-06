@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>આપણું સૂર્યમંડળ - AR સ્કેનર</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Noto Sans Gujarati', sans-serif;
+            user-select: none;
+        }
+        body {
+            overflow: hidden;
+            background: #000000;
+            color: #ffffff;
+        }
+        #videoElement {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            z-index: 1;
+            background: #000;
+        }
+        #arCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 2;
+            display: none;
+        }
+        #labels-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 3;
+            display: none;
+        }
+        .planet-label {
+            position: absolute;
+            transform: translate(-50%, -150%);
+            background: rgba(10, 25, 49, 0.85);
+            border: 1px solid #38bdf8;
+            color: #fff;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+            pointer-events: auto;
+            cursor: pointer;
+        }
+        #scannerOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.25);
+        }
+        .scan-box {
+            width: 86%;
+            max-width: 380px;
+            height: 220px;
+            border: 3px solid #38bdf8;
+            border-radius: 18px;
+            position: relative;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+            overflow: hidden;
+        }
+        .scan-line {
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(90deg, transparent, #fbbf24, #38bdf8, transparent);
+            position: absolute;
+            top: 0;
+            animation: scanAnim 2.2s infinite ease-in-out;
+            box-shadow: 0 0 12px #38bdf8;
+        }
+        @keyframes scanAnim {
+            0% { top: 0%; }
+            50% { top: 96%; }
+            100% { top: 0%; }
+        }
+        .scan-instruction {
+            margin-top: 20px;
+            background: rgba(15, 23, 42, 0.94);
+            border: 1px solid #38bdf8;
+            padding: 14px 18px;
+            border-radius: 16px;
+            text-align: center;
+            max-width: 92%;
+        }
+        .scan-instruction h2 {
+            font-size: 16px;
+            color: #fbbf24;
+            margin-bottom: 6px;
+        }
+        .scan-instruction p {
+            font-size: 13px;
+            color: #e2e8f0;
+            line-height: 1.45;
+        }
+        .cam-btn {
+            margin-top: 12px;
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            border: none;
+            padding: 11px 22px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.45);
+        }
+        .progress-bar-wrap {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.15);
+            border-radius: 6px;
+            margin-top: 10px;
+            overflow: hidden;
+            display: none;
+        }
+        .progress-bar-fill {
+            width: 0%;
+            height: 100%;
+            background: #fbbf24;
+            transition: width 0.25s;
+        }
+        .top-bar {
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            right: 12px;
+            z-index: 10;
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(8px);
+            padding: 10px 14px;
+            border-radius: 16px;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+        }
+        .title-box h1 {
+            font-size: 15px;
+            color: #38bdf8;
+            font-weight: 700;
+        }
+        .title-box p {
+            font-size: 11px;
+            color: #cbd5e1;
+        }
+        .btn-group {
+            display: flex;
+            gap: 6px;
+        }
+        .action-btn {
+            background: rgba(30, 41, 59, 0.95);
+            color: white;
+            border: 1px solid #475569;
+            padding: 7px 11px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .planet-bar {
+            position: fixed;
+            bottom: 14px;
+            left: 10px;
+            right: 10px;
+            z-index: 10;
+            display: none;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 8px;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(8px);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            scrollbar-width: none;
+        }
+        .planet-bar::-webkit-scrollbar {
+            display: none;
+        }
+        .p-chip {
+            background: rgba(30, 41, 59, 0.9);
+            color: #f8fafc;
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .p-chip.active {
+            background: #f59e0b;
+            color: #000;
+            border-color: #f59e0b;
+        }
+        #infoCard {
+            position: fixed;
+            bottom: 75px;
+            left: 50%;
+            transform: translateX(-50%) translateY(150%);
+            width: 92%;
+            max-width: 420px;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(12px);
+            border: 2px solid #38bdf8;
+            border-radius: 20px;
+            padding: 18px;
+            z-index: 20;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        #infoCard.show {
+            transform: translateX(-50%) translateY(0);
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 8px;
+        }
+        .card-header h2 {
+            font-size: 20px;
+            color: #fbbf24;
+        }
+        .close-btn {
+            background: rgba(239, 68, 68, 0.2);
+            color: #f87171;
+            border: 1px solid #ef4444;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .stat-box {
+            background: rgba(30, 41, 59, 0.8);
+            padding: 8px 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+        .stat-box span {
+            display: block;
+            color: #94a3b8;
+            font-size: 11px;
+        }
+        .stat-box strong {
+            color: #38bdf8;
+            font-size: 13px;
+        }
+        .desc-text {
+            font-size: 13.5px;
+            line-height: 1.5;
+            color: #e2e8f0;
+            margin-bottom: 14px;
+        }
+        .speak-btn {
+            width: 100%;
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <video id="videoElement" autoplay playsinline muted></video>
+    <canvas id="scanCanvas" style="display:none;"></canvas>
+
+    <div id="scannerOverlay">
+        <div class="scan-box" id="scanBox">
+            <div class="scan-line"></div>
+        </div>
+        <div class="scan-instruction">
+            <h2>"આપણું સૂર્યમંડળ" પોસ્ટર સ્કેન કરો</h2>
+            <p id="camStatusText">પાછળનો કેમેરો શરૂ કરવા નીચેના બટન પર ક્લિક કરો.</p>
+            <div class="progress-bar-wrap" id="scanProgressWrap">
+                <div class="progress-bar-fill" id="scanProgressFill"></div>
+            </div>
+            <button id="startCamBtn" class="cam-btn" onclick="openBackCamera()">📷 કેમેરો ચાલુ કરો</button>
+        </div>
+    </div>
+
+    <canvas id="arCanvas"></canvas>
+    <div id="labels-container"></div>
+
+    <div class="top-bar" id="topBar">
+        <div class="title-box">
+            <h1>આપણું સૂર્યમંડળ - 3D AR</h1>
+            <p>ગ્રહ પર ક્લિક કરો અથવા આંગળીથી ફેરવો</p>
+        </div>
+        <div class="btn-group">
+            <button id="toggleMotionBtn" class="action-btn">⏸️ થોભાવો</button>
+            <button onclick="resetScanner()" class="action-btn">🔄 ફરી સ્કેન</button>
+        </div>
+    </div>
+
+    <div id="infoCard">
+        <div class="card-header">
+            <h2 id="pName">સૂર્ય</h2>
+            <button class="close-btn" onclick="closeCard()">✕</button>
+        </div>
+        <div class="stats-grid">
+            <div class="stat-box"><span>સૂર્યથી અંતર</span><strong id="pDist">-</strong></div>
+            <div class="stat-box"><span>વ્યાસ (કદ)</span><strong id="pSize">-</strong></div>
+            <div class="stat-box"><span>પરિભ્રમણ સમય</span><strong id="pOrbit">-</strong></div>
+            <div class="stat-box"><span>ઉપગ્રહો (ચંદ્ર)</span><strong id="pMoons">-</strong></div>
+        </div>
+        <p class="desc-text" id="pDesc"></p>
+        <button class="speak-btn" onclick="speakInfo()">🔊 માહિતી સાંભળો</button>
+    </div>
+
+    <div class="planet-bar" id="planetBar"></div>
+
+    <script>
+        const solarData = [
+            {
+                id: 'sun', name: 'સૂર્ય (તારો)', radius: 4.2, distance: 0, speed: 0, color: 0xffaa00,
+                distText: 'કેન્દ્રમાં સ્થિત', sizeText: '૧૩,૯૨,૭૦૦ કિમી', orbitText: 'આકાશગંગાની પ્રદક્ષિણા', moonsText: '૮ ગ્રહોનો પરિવાર',
+                desc: 'સૂર્ય આપણા સૂર્યમંડળનો સૌથી મોટો અને તેજસ્વી તારો છે. તે હાઈડ્રોજન અને હિલિયમ વાયુનો બનેલો છે. પૃથ્વી પરના સમગ્ર જીવન માટે ઉર્જા અને પ્રકાશનો મુખ્ય સ્ત્રોત સૂર્ય છે.'
+            },
+            {
+                id: 'mercury', name: 'બુધ', radius: 0.7, distance: 7.5, speed: 0.025, color: 0xa8a29e,
+                distText: '૫.૮ કરોડ કિમી', sizeText: '૪,૮૭૯ કિમી', orbitText: '૮૮ દિવસ', moonsText: '૦',
+                desc: 'બુધ સૂર્યની સૌથી નજીકનો અને સૂર્યમંડળનો સૌથી નાનો ગ્રહ છે. અહીં વાતાવરણ ન હોવાથી દિવસે અત્યંત ગરમી અને રાત્રે અત્યંત ઠંડી પડે છે.'
+            },
+            {
+                id: 'venus', name: 'શુક્ર', radius: 1.05, distance: 10.5, speed: 0.018, color: 0xfde047,
+                distText: '૧૦.૮ કરોડ કિમી', sizeText: '૧૨,૧૦૪ કિમી', orbitText: '૨૨૫ દિવસ', moonsText: '૦',
+                desc: 'શુક્ર સૂર્યમંડળનો સૌથી ગરમ અને તેજસ્વી ગ્રહ છે. તેને સવાર અને સાંજનો તારો પણ કહેવાય છે. તે અન્ય ગ્રહો કરતાં ઊંધી દિશામાં ફરે છે.'
+            },
+            {
+                id: 'earth', name: 'પૃથ્વી', radius: 1.15, distance: 14, speed: 0.014, color: 0x2563eb, hasMoon: true,
+                distText: '૧૫ કરોડ કિમી', sizeText: '૧૨,૭૪૨ કિમી', orbitText: '૩૬૫.૨૫ દિવસ', moonsText: '૧ (ચંદ્ર)',
+                desc: 'પૃથ્વી એકમાત્ર એવો ગ્રહ છે જ્યાં જીવન શક્ય છે. તેની સપાટી પર ૭૧ ટકા પાણી હોવાથી અંતરિક્ષમાંથી તે ભૂરા રંગની દેખાય છે.'
+            },
+            {
+                id: 'mars', name: 'મંગળ', radius: 0.85, distance: 17.5, speed: 0.011, color: 0xef4444,
+                distText: '૨૨.૮ કરોડ કિમી', sizeText: '૬,૭૭૯ કિમી', orbitText: '૬૮૭ દિવસ', moonsText: '૨',
+                desc: 'મંગળને લાલ ગ્રહ કહેવામાં આવે છે કારણ કે તેની માટીમાં લોહતત્વ (આયર્ન ઓક્સાઈડ) વધુ છે. સૂર્યમંડળનો સૌથી ઊંચો પર્વત ઓલિમ્પસ મોન્સ મંગળ પર છે.'
+            },
+            {
+                id: 'jupiter', name: 'ગુરુ', radius: 2.3, distance: 23, speed: 0.007, color: 0xd97706,
+                distText: '૭૭.૮ કરોડ કિમી', sizeText: '૧,૩૯,૮૨૦ કિમી', orbitText: '૧૧.૮૬ વર્ષ', moonsText: '૯૫',
+                desc: 'ગુરુ સૂર્યમંડળનો સૌથી વિશાળ ગ્રહ છે. તે મુખ્યત્વે વાયુઓનો બનેલો છે. તેના પર વર્ષોથી ચાલતું એક વિશાળ લાલ તોફાન (ગ્રેટ રેડ સ્પોટ) આવેલું છે.'
+            },
+            {
+                id: 'saturn', name: 'શનિ', radius: 1.95, distance: 29.5, speed: 0.005, color: 0xeab308, hasRing: true,
+                distText: '૧૪૩ કરોડ કિમી', sizeText: '૧,૧૬,૪૬૦ કિમી', orbitText: '૨૯.૪૫ વર્ષ', moonsText: '૧૪૬',
+                desc: 'શનિ તેની આસપાસ આવેલા સુંદર અને ચમકતા વલયો માટે જાણીતો છે. આ વલયો બરફ અને ખડકોના નાના ટુકડાઓના બનેલા છે.'
+            },
+            {
+                id: 'uranus', name: 'યુરેનસ', radius: 1.4, distance: 35.5, speed: 0.0035, color: 0x38bdf8,
+                distText: '૨૮૭ કરોડ કિમી', sizeText: '૫૦,૭૨૪ કિમી', orbitText: '૮૪ વર્ષ', moonsText: '૨૮',
+                desc: 'યુરેનસ આસમાની-લીલા રંગનો બરફીલો વિશાળ ગ્રહ છે. તે પોતાની ધરી પર ૯૮ અંશ જેટલો નમેલો હોવાથી ગબડતો હોય તેવો દેખાય છે.'
+            },
+            {
+                id: 'neptune', name: 'નેપ્ચ્યુન', radius: 1.35, distance: 41, speed: 0.0025, color: 0x1d4ed8,
+                distText: '૪૫૦ કરોડ કિમી', sizeText: '૪૯,૨૪૪ કિમી', orbitText: '૧૬૫ વર્ષ', moonsText: '૧૬',
+                desc: 'નેપ્ચ્યુન સૂર્યથી સૌથી દૂર આવેલો ગ્રહ છે. અહીં સૂર્યમંડળના સૌથી ઝડપી અને ઠંડા પવનો ફૂંકાય છે.'
+            }
+        ];
+
+        const videoEl = document.getElementById('videoElement');
+        const scanCanvas = document.getElementById('scanCanvas');
+        const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+        let isScanning = false;
+        let arStarted = false;
+        let matchStreak = 0;
+        let activeStream = null;
+
+        async function openBackCamera() {
+            const statusText = document.getElementById('camStatusText');
+            const startBtn = document.getElementById('startCamBtn');
+
+            if (window.location.protocol === 'file:') {
+                statusText.innerHTML = '<span style="color:#f87171;">⚠️ તમે આ ફાઈલ ફોનની મેમરી (file://) માંથી ખોલી છે. Chrome માં કેમેરો ચાલુ કરવા આ ફાઈલને <b>app.netlify.com/drop</b> પર અપલોડ કરીને ખોલો.</span>';
+                return;
+            }
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                statusText.innerHTML = '<span style="color:#f87171;">⚠️ આ બ્રાઉઝર કેમેરા સપોર્ટ કરતું નથી. કૃપા કરીને Google Chrome વાપરો.</span>';
+                return;
+            }
+
+            statusText.innerText = 'કેમેરાની પરમિશન માંગી રહ્યું છે... Allow દબાવો.';
+
+            try {
+                if (activeStream) {
+                    activeStream.getTracks().forEach(t => t.stop());
+                }
+
+                // Simple & universal back camera constraint
+                activeStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "environment" },
+                    audio: false
+                });
+
+                videoEl.srcObject = activeStream;
+                videoEl.setAttribute('playsinline', true);
+                videoEl.muted = true;
+                await videoEl.play();
+
+                startBtn.style.display = 'none';
+                document.getElementById('scanProgressWrap').style.display = 'block';
+                statusText.innerText = 'કેમેરો ચાલુ થઈ ગયો છે! આખા પોસ્ટરને ચોરસ ફ્રેમમાં રાખો...';
+                isScanning = true;
+                matchStreak = 0;
+                scanPosterLoop();
+
+            } catch (err) {
+                startBtn.style.display = 'inline-block';
+                statusText.innerHTML = `<span style="color:#f87171;">કેમેરો ચાલુ ન થયો (${err.name}).<br>ઉપર URL પાસે 🔒 પર ક્લિક કરી Camera ને Allow કરો અને ફરી બટન દબાવો.</span>`;
+            }
+        }
+
+        function scanPosterLoop() {
+            if (!isScanning || arStarted) return;
+
+            if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA && videoEl.videoWidth > 0) {
+                const vw = videoEl.videoWidth;
+                const vh = videoEl.videoHeight;
+                const cropW = vw * 0.8;
+                const cropH = vh * 0.5;
+                const cropX = (vw - cropW) / 2;
+                const cropY = (vh - cropH) / 2;
+
+                scanCanvas.width = 160;
+                scanCanvas.height = 100;
+                scanCtx.drawImage(videoEl, cropX, cropY, cropW, cropH, 0, 0, 160, 100);
+                const imgData = scanCtx.getImageData(0, 0, 160, 100).data;
+
+                let topCyanHeader = 0;
+                let leftRedOrangeSun = 0;
+                let midDarkSpaceBlue = 0;
+                let brightPlanetOrRing = 0;
+
+                for (let y = 0; y < 100; y++) {
+                    for (let x = 0; x < 160; x++) {
+                        const idx = (y * 160 + x) * 4;
+                        const r = imgData[idx];
+                        const g = imgData[idx + 1];
+                        const b = imgData[idx + 2];
+
+                        if (y < 22 && x > 15 && x < 145) {
+                            if (b > 115 && g > 105 && r < 140 && b > r + 20) topCyanHeader++;
+                        }
+                        if (x < 38 && y >= 18) {
+                            if (r > 135 && r > b * 1.6 && r > g * 1.15) leftRedOrangeSun++;
+                        }
+                        if (x >= 42 && x < 150 && y >= 22) {
+                            if (b > r + 10 && b > 40 && r < 115) midDarkSpaceBlue++;
+                            if (r > 140 && g > 100 && b < 110 && x >= 55 && x <= 125 && y >= 22 && y <= 65) brightPlanetOrRing++;
+                        }
+                    }
+                }
+
+                const isPosterMatched =
+                    topCyanHeader > 150 &&
+                    leftRedOrangeSun > 200 &&
+                    midDarkSpaceBlue > 1300 &&
+                    brightPlanetOrRing > 50;
+
+                const scanBox = document.getElementById('scanBox');
+                const progressFill = document.getElementById('scanProgressFill');
+
+                if (isPosterMatched) {
+                    matchStreak++;
+                    scanBox.style.borderColor = '#10b981';
+                    progressFill.style.width = Math.min(matchStreak * 34, 100) + '%';
+                    document.getElementById('camStatusText').innerText = 'પોસ્ટર ઓળખાયું! AR શરૂ થઈ રહ્યું છે...';
+
+                    if (matchStreak >= 3) {
+                        activateAR();
+                        return;
+                    }
+                } else {
+                    matchStreak = Math.max(0, matchStreak - 1);
+                    scanBox.style.borderColor = '#38bdf8';
+                    progressFill.style.width = (matchStreak * 34) + '%';
+                }
+            }
+            setTimeout(scanPosterLoop, 250);
+        }
+
+        function activateAR() {
+            if (arStarted) return;
+            arStarted = true;
+            isScanning = false;
+
+            document.getElementById('scannerOverlay').style.display = 'none';
+            document.getElementById('arCanvas').style.display = 'block';
+            document.getElementById('labels-container').style.display = 'block';
+            document.getElementById('topBar').style.display = 'flex';
+            document.getElementById('planetBar').style.display = 'flex';
+
+            if (navigator.vibrate) navigator.vibrate([80, 50, 80]);
+            animate();
+        }
+
+        function resetScanner() {
+            arStarted = false;
+            isScanning = true;
+            matchStreak = 0;
+            closeCard();
+            document.getElementById('scanProgressFill').style.width = '0%';
+            document.getElementById('camStatusText').innerText = 'આખા પોસ્ટરને ચોરસ ફ્રેમમાં રાખો...';
+            document.getElementById('scannerOverlay').style.display = 'flex';
+            document.getElementById('arCanvas').style.display = 'none';
+            document.getElementById('labels-container').style.display = 'none';
+            document.getElementById('topBar').style.display = 'none';
+            document.getElementById('planetBar').style.display = 'none';
+            scanPosterLoop();
+        }
+
+        const canvas = document.getElementById('arCanvas');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 26, 48);
+
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxDistance = 90;
+        controls.minDistance = 8;
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+        scene.add(ambientLight);
+        const sunLight = new THREE.PointLight(0xffffff, 2.3, 150);
+        scene.add(sunLight);
+
+        const planetMeshes = [];
+        const labelsContainer = document.getElementById('labels-container');
+        const planetBar = document.getElementById('planetBar');
+        let isPlaying = true;
+        let currentSelected = null;
+
+        solarData.forEach((data, index) => {
+            if (data.distance > 0) {
+                const orbitGeo = new THREE.RingGeometry(data.distance - 0.08, data.distance + 0.08, 96);
+                const orbitMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.5 });
+                const orbitMesh = new THREE.Mesh(orbitGeo, orbitMat);
+                orbitMesh.rotation.x = Math.PI / 2;
+                scene.add(orbitMesh);
+            }
+
+            const geo = new THREE.SphereGeometry(data.radius, 32, 32);
+            const mat = data.id === 'sun'
+                ? new THREE.MeshBasicMaterial({ color: data.color })
+                : new THREE.MeshStandardMaterial({ color: data.color, roughness: 0.55, metalness: 0.1 });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.userData = data;
+
+            if (data.id === 'sun') {
+                const glowGeo = new THREE.SphereGeometry(data.radius * 1.25, 32, 32);
+                const glowMat = new THREE.MeshBasicMaterial({ color: 0xff8800, transparent: true, opacity: 0.35 });
+                mesh.add(new THREE.Mesh(glowGeo, glowMat));
+            }
+
+            if (data.hasRing) {
+                const ringGeo = new THREE.RingGeometry(data.radius * 1.35, data.radius * 2.2, 64);
+                const ringMat = new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+                const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+                ringMesh.rotation.x = Math.PI / 2.4;
+                mesh.add(ringMesh);
+            }
+
+            let moonPivot = null;
+            if (data.hasMoon) {
+                moonPivot = new THREE.Object3D();
+                const moonGeo = new THREE.SphereGeometry(0.3, 16, 16);
+                const moonMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0 });
+                const moonMesh = new THREE.Mesh(moonGeo, moonMat);
+                moonMesh.position.set(2.1, 0, 0);
+                moonPivot.add(moonMesh);
+                mesh.add(moonPivot);
+            }
+
+            scene.add(mesh);
+
+            const label = document.createElement('div');
+            label.className = 'planet-label';
+            label.innerText = data.name;
+            label.onclick = () => selectPlanet(data);
+            labelsContainer.appendChild(label);
+
+            const chip = document.createElement('button');
+            chip.className = 'p-chip';
+            chip.innerText = data.name;
+            chip.id = 'chip-' + data.id;
+            chip.onclick = () => selectPlanet(data);
+            planetBar.appendChild(chip);
+
+            planetMeshes.push({ mesh, data, angle: index * 0.85, label, moonPivot });
+        });
+
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        window.addEventListener('click', (e) => {
+            if (!arStarted) return;
+            if (e.target.closest('.top-bar') || e.target.closest('.planet-bar') || e.target.closest('#infoCard') || e.target.closest('.planet-label')) return;
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(planetMeshes.map(p => p.mesh));
+            if (intersects.length > 0) {
+                selectPlanet(intersects[0].object.userData);
+            }
+        });
+
+        function selectPlanet(data) {
+            currentSelected = data;
+            document.getElementById('pName').innerText = data.name;
+            document.getElementById('pDist').innerText = data.distText;
+            document.getElementById('pSize').innerText = data.sizeText;
+            document.getElementById('pOrbit').innerText = data.orbitText;
+            document.getElementById('pMoons').innerText = data.moonsText;
+            document.getElementById('pDesc').innerText = data.desc;
+
+            document.querySelectorAll('.p-chip').forEach(c => c.classList.remove('active'));
+            const activeChip = document.getElementById('chip-' + data.id);
+            if (activeChip) {
+                activeChip.classList.add('active');
+                activeChip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+            }
+
+            document.getElementById('infoCard').classList.add('show');
+            speakInfo();
+        }
+
+        function closeCard() {
+            document.getElementById('infoCard').classList.remove('show');
+            window.speechSynthesis.cancel();
+        }
+
+        function speakInfo() {
+            if (!currentSelected || !('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(`${currentSelected.name}. ${currentSelected.desc}`);
+            utterance.lang = 'gu-IN';
+            utterance.rate = 0.95;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        document.getElementById('toggleMotionBtn').onclick = function() {
+            isPlaying = !isPlaying;
+            this.innerText = isPlaying ? '⏸️ થોભાવો' : '▶️ ચલાવો';
+        };
+
+        function animate() {
+            if (!arStarted) return;
+            requestAnimationFrame(animate);
+
+            planetMeshes.forEach(item => {
+                if (isPlaying) {
+                    item.angle += item.data.speed;
+                    item.mesh.rotation.y += 0.01;
+                    if (item.moonPivot) item.moonPivot.rotation.y += 0.05;
+                }
+                if (item.data.distance > 0) {
+                    item.mesh.position.x = Math.cos(item.angle) * item.data.distance;
+                    item.mesh.position.z = Math.sin(item.angle) * item.data.distance;
+                }
+
+                const vector = item.mesh.position.clone();
+                vector.y += item.data.radius + 0.4;
+                vector.project(camera);
+
+                if (vector.z < 1) {
+                    const x = (vector.x * 0.5 + 0.5) * window.innerWidth;
+                    const y = (-(vector.y * 0.5) + 0.5) * window.innerHeight;
+                    item.label.style.display = 'block';
+                    item.label.style.left = `${x}px`;
+                    item.label.style.top = `${y}px`;
+                } else {
+                    item.label.style.display = 'none';
+                }
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.addEventListener('load', openBackCamera);
+    </script>
+</body>
+</html>
